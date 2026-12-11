@@ -1,0 +1,20 @@
+# Godot 4 specific ignores
+.godot/
+*.translation
+
+# Imported textures and caches
+.import/
+
+# Android / APK build outputs & keystores
+build/
+*.apk
+*.aab
+*.keystore
+*.jks
+godot/android/build/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.swp
+*~

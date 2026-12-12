@@ -1,0 +1,38 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
+[ext_resource type="Script" path="res://scripts/water/wave_field.gd" id="2_wave"]
+[ext_resource type="Script" path="res://scripts/world/coastal_environment.gd" id="3_env"]
+[ext_resource type="Script" path="res://scripts/world/ocean_mesh.gd" id="4_ocean"]
+[ext_resource type="Script" path="res://scripts/physics/sup_board.gd" id="5_board"]
+[ext_resource type="Script" path="res://scripts/xr/xr_sup_rig.gd" id="6_xr"]
+[ext_resource type="Script" path="res://scripts/player/sup_paddle.gd" id="7_paddle"]
+[ext_resource type="Script" path="res://scripts/ui/board_hud.gd" id="8_hud"]
+[ext_resource type="Script" path="res://scripts/audio/coastal_audio.gd" id="9_audio"]
+
+[node name="Main" type="Node3D"]
+script = ExtResource("1_main")
+
+[node name="WaveField" type="Node" parent="."]
+script = ExtResource("2_wave")
+
+[node name="CoastalEnvironment" type="Node3D" parent="."]
+script = ExtResource("3_env")
+
+[node name="OceanMesh" type="Node3D" parent="."]
+script = ExtResource("4_ocean")
+
+[node name="SupBoard" type="Node3D" parent="."]
+script = ExtResource("5_board")
+
+[node name="XRSupRig" type="Node3D" parent="."]
+script = ExtResource("6_xr")
+
+[node name="SupPaddle" type="Node3D" parent="."]
+script = ExtResource("7_paddle")
+
+[node name="BoardHud" type="Node3D" parent="."]
+script = ExtResource("8_hud")
+
+[node name="CoastalAudio" type="Node" parent="."]
+script = ExtResource("9_audio")

@@ -1,6 +1,10 @@
 # Godot 4 specific ignores
 .godot/
 *.translation
+*.uid
+
+# Downloaded OpenXR vendor binaries (fetched automatically by scripts/build_apk.sh & CI)
+godot/addons/godotopenxrvendors/
 
 # Imported textures and caches
 .import/
@@ -11,7 +15,7 @@ build/
 *.aab
 *.keystore
 *.jks
-godot/android/build/
+godot/android/
 
 # OS & editor files
 .DS_Store

@@ -1,0 +1,63 @@
+name: Build Meta Quest 2 APK
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-quest2-apk:
+    runs-on: ubuntu-latest
+    env:
+      GODOT_VERSION: 4.6.3-stable
+      OPENXR_VENDORS_VERSION: 5.2.1-stable
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK 36 & Build-Tools
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-36" "platforms;android-34" "build-tools;35.0.0"
+
+      - name: Download Godot 4.6.3 & Android Export Templates
+        run: |
+          mkdir -p "${HOME}/.local/godot" "${HOME}/.local/share/godot/export_templates/4.6.3.stable"
+          curl -fsSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -qo /tmp/godot.zip -d "${HOME}/.local/godot"
+          chmod +x "${HOME}/.local/godot/Godot_v${GODOT_VERSION}_linux.x86_64"
+
+          curl -fsSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz" -o /tmp/templates.tpz
+          unzip -qo /tmp/templates.tpz 'templates/android_*' 'templates/version.txt' -d "${HOME}/.local/share/godot/export_templates/"
+          mv "${HOME}/.local/share/godot/export_templates/templates/"* "${HOME}/.local/share/godot/export_templates/4.6.3.stable/"
+          rmdir "${HOME}/.local/share/godot/export_templates/templates"
+
+      - name: Run Part 1 Headless Physics Verification
+        run: |
+          timeout 30 "${HOME}/.local/godot/Godot_v${GODOT_VERSION}_linux.x86_64" \
+            --headless --xr-mode off \
+            --path "${GITHUB_WORKSPACE}/godot" \
+            res://tests/verify_part1.tscn
+
+      - name: Build Meta Quest 2 Sideloadable APK
+        run: |
+          chmod +x scripts/build_apk.sh
+          ./scripts/build_apk.sh
+
+      - name: Upload Quest 2 APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: breakwater-sup-vr-quest2-apk
+          path: build/breakwater-sup-vr-quest2.apk
+          retention-days: 30

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#e0f2fe"/>
+    </linearGradient>
+    <linearGradient id="wave" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0ea5e9"/>
+      <stop offset="100%" stop-color="#0f766e"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="24" fill="url(#sky)"/>
+  <circle cx="94" cy="34" r="14" fill="#fde047"/>
+  <path d="M0 84 Q30 42 74 58 Q96 66 128 50 L128 128 L0 128 Z" fill="url(#wave)"/>
+  <path d="M12 78 Q38 48 76 62 Q92 68 108 60" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round"/>
+  <path d="M44 96 L84 78" stroke="#f59e0b" stroke-width="7" stroke-linecap="round"/>
+</svg>

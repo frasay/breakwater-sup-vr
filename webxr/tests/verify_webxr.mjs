@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import * as THREE from 'three';
 import { GameSettings } from '../src/gameSettings.js';
 import { WaveField } from '../src/waveField.js';
 import { SupBoard } from '../src/supBoard.js';
@@ -21,58 +20,57 @@ assert.ok(dzPeel > 5.0, `Wave crest must advance shoreward toward +Z (got ${dzPe
 
 const expOpen = wf.breakwaterExposure(-10.0, 20.0);
 const expLee = wf.breakwaterExposure(35.0, 20.0);
-assert.ok(expOpen > 0.95 && expLee < 0.25, `Breakwater lee should shelter +X channel (open=${expOpen}, lee=${expLee})`);
+assert.ok(expOpen > 0.95 && expLee < 0.25, `Breakwater lee should shelter +X channel`);
 console.log(`[PASS] Right-hander peel geometry: dx=${dxPeel.toFixed(2)}m, dz=${dzPeel.toFixed(2)}m, lee=${expLee.toFixed(2)}`);
 
-// 2. Verify paddle propulsion + wave drop-in acceleration + riding state
-wf.simTime = 11.4;
+// 2. Verify automatic wave drop-in from waiting out the back (zero paddling!)
+wf.simTime = 11.2;
 board.resetToLineup();
+assert.equal(board.isWaitingOutBack, true, 'Board should start waiting out the back');
 const startPos = board.position.clone();
 let maxSpeed = 0.0;
 let caught = false;
 
-for (let step = 0; step < 280; step++) {
+for (let step = 0; step < 300; step++) {
   wf.step(DT);
-  if (step < 120) {
-    const fwd = board.getForwardXZ();
-    board.applyPaddleHydroForce(fwd.multiplyScalar(260.0), 0.0, 0.85);
-  } else {
-    board.leanLateral = 0.45;
-  }
+  // Spread arms & gently tilt right hand lower to carve down the right-hander wall
+  board.armSpreadFactor = 0.9;
+  board.armCarveInput = board.isRidingWave ? 0.42 : 0.0;
   board.step(DT);
   maxSpeed = Math.max(maxSpeed, board.velocity.length());
   if (board.isRidingWave) caught = true;
 }
 
 const travel = board.position.distanceTo(startPos);
-assert.ok(maxSpeed > 5.5, `Expected drop-in acceleration > 5.5 m/s (got ${maxSpeed.toFixed(2)})`);
-assert.ok(travel > 12.0, `Expected travel > 12m (got ${travel.toFixed(2)})`);
-assert.ok(caught, 'Expected board to enter RIDING state on wave face');
-console.log(`[PASS] Wave catch & ride physics: maxSpeed=${maxSpeed.toFixed(2)} m/s, travel=${travel.toFixed(2)}m, riding=${caught}`);
+assert.ok(maxSpeed > 6.0, `Expected automatic drop-in acceleration > 6.0 m/s (got ${maxSpeed.toFixed(2)})`);
+assert.ok(travel > 14.0, `Expected travel > 14m down wave face (got ${travel.toFixed(2)})`);
+assert.ok(caught, 'Expected board to auto-drop-in and enter RIDING state');
+console.log(`[PASS] Auto drop-in & ride physics: maxSpeed=${maxSpeed.toFixed(2)} m/s, travel=${travel.toFixed(2)}m, riding=${caught}`);
 
-// 3. Verify right lean carves right (negative yaw delta)
+// 3. Verify arms-vs-horizon right tilt carves right (negative yaw delta)
 board.resetToLineup();
-board.velocity.copy(board.getForwardXZ().multiplyScalar(6.0));
+board.isWaitingOutBack = false;
+board.velocity.copy(board.getForwardXZ().multiplyScalar(6.5));
 const yawBefore = board.yaw;
 for (let i = 0; i < 25; i++) {
-  board.leanLateral = 0.85;
+  board.armCarveInput = 0.85; // Right hand lower than left hand
   board.step(DT);
 }
-const dyawLean = Math.atan2(Math.sin(board.yaw - yawBefore), Math.cos(board.yaw - yawBefore));
-assert.ok(dyawLean < -0.10, `Right lean must carve right (got dyaw=${dyawLean.toFixed(3)})`);
-console.log(`[PASS] Headset lean right carve verified (dyaw=${dyawLean.toFixed(3)} rad)`);
+const dyawCarve = Math.atan2(Math.sin(board.yaw - yawBefore), Math.cos(board.yaw - yawBefore));
+assert.ok(dyawCarve < -0.12, `Lowering right hand must carve right (got dyaw=${dyawCarve.toFixed(3)})`);
+console.log(`[PASS] Arms-vs-horizon right carve verified (dyaw=${dyawCarve.toFixed(3)} rad)`);
 
-// 4. Verify right-side paddle rudder torque turns right
-board.resetToLineup();
-board.leanLateral = 0.0;
-board.velocity.copy(board.getForwardXZ().multiplyScalar(6.5));
-const yawR0 = board.yaw;
-for (let i = 0; i < 20; i++) {
-  board.applyPaddleHydroForce(board.getForwardXZ().multiplyScalar(-140.0), -95.0, 0.75);
+// 4. Verify wipeout automatically returns surfer out the back waiting for the next ride
+board.position.set(-28.0, 0.0, 42.0);
+board.isWaitingOutBack = false;
+board.triggerWipeout();
+assert.equal(board.isWipedOut, true, 'Board should be in wipeout state');
+for (let i = 0; i < 140; i++) {
+  wf.step(DT);
   board.step(DT);
 }
-const dyawRudder = Math.atan2(Math.sin(board.yaw - yawR0), Math.cos(board.yaw - yawR0));
-assert.ok(dyawRudder < -0.08, `Right-side rudder must turn right (got dyaw=${dyawRudder.toFixed(3)})`);
-console.log(`[PASS] Paddle rudder steering verified (dyaw=${dyawRudder.toFixed(3)} rad)`);
+assert.equal(board.isWipedOut, false, 'Wipeout recovery should complete');
+assert.equal(board.isWaitingOutBack, true, 'Wipeout must return surfer out the back waiting for next ride');
+console.log('[PASS] Wipeout -> automatic reset out the back verified');
 
-console.log('=== ALL WEBXR PART 1 PHYSICS TESTS PASSED ===');
+console.log('=== ALL WEBXR PURE SURF PHYSICS TESTS PASSED ===');

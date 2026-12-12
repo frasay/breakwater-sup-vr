@@ -1,4 +1,4 @@
-// Shared settings, comfort options, and live surf telemetry for Breakwater SUP WebXR.
+// Shared settings, comfort options, and live surf telemetry for Breakwater Surf WebXR.
 
 export const WAVE_PRESETS = [
   { name: 'Mellow (1.6m)', scale: 0.72 },
@@ -11,15 +11,14 @@ export class GameSettings {
     this.wavePresetIndex = 1; // Clean Point default
     // +1.0 = Right-hander (peels to surfer's right, -X when facing shore +Z)
     this.breakDirection = 1.0;
-    this.leanSensitivity = 1.0;
+    // Arm-tilt carving responsiveness
+    this.carveSensitivity = 1.0;
     // 0.0 = Horizon-locked (highest VR comfort)
     this.horizonTiltFactor = 0.0;
     this.hapticsEnabled = true;
-    // 'triggers' = Top hand Index Trigger + Lower hand Middle Grip; 'auto' = Always held
-    this.gripMode = 'triggers';
 
     // Live session telemetry
-    this.rideState = 'LINEUP';
+    this.rideState = 'WAITING OUT BACK';
     this.boardSpeedMps = 0.0;
     this.currentRideTime = 0.0;
     this.bestRideTime = 0.0;
@@ -60,11 +59,10 @@ export class GameSettings {
     this._emitChange();
   }
 
-  cycleLeanSensitivity() {
-    if (this.leanSensitivity < 0.1) this.leanSensitivity = 0.65;
-    else if (this.leanSensitivity < 0.9) this.leanSensitivity = 1.0;
-    else if (this.leanSensitivity < 1.35) this.leanSensitivity = 1.45;
-    else this.leanSensitivity = 0.0;
+  cycleCarveSensitivity() {
+    if (this.carveSensitivity < 0.85) this.carveSensitivity = 1.0;
+    else if (this.carveSensitivity < 1.25) this.carveSensitivity = 1.4;
+    else this.carveSensitivity = 0.65;
     this._emitChange();
   }
 
@@ -72,11 +70,6 @@ export class GameSettings {
     if (this.horizonTiltFactor < 0.05) this.horizonTiltFactor = 0.15;
     else if (this.horizonTiltFactor < 0.25) this.horizonTiltFactor = 0.30;
     else this.horizonTiltFactor = 0.0;
-    this._emitChange();
-  }
-
-  toggleGripMode() {
-    this.gripMode = this.gripMode === 'triggers' ? 'auto' : 'triggers';
     this._emitChange();
   }
 

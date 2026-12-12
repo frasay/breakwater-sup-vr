@@ -3,16 +3,16 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>Breakwater SUP VR — 16mm Monochrome WebXR</title>
+  <title>Breakwater Surf VR — 16mm Coastal Halftone WebXR</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: #f3f3ee;
+      background: #f3f5f0;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      color: #111111;
+      color: #073b4c;
     }
     canvas { display: block; width: 100%; height: 100%; }
 
@@ -23,8 +23,8 @@
       align-items: center;
       justify-content: center;
       background:
-        radial-gradient(#111111 0.85px, transparent 0.85px) 0 0 / 6px 6px,
-        rgba(246, 246, 241, 0.88);
+        radial-gradient(#073b4c 0.9px, transparent 0.9px) 0 0 / 6px 6px,
+        rgba(246, 248, 244, 0.88);
       z-index: 20;
       padding: 20px;
       transition: opacity 0.25s ease;
@@ -36,11 +36,11 @@
     .card {
       max-width: 580px;
       width: 100%;
-      background: #fafaf7;
-      border: 3px solid #111111;
+      background: #fafaf6;
+      border: 3px solid #073b4c;
       border-radius: 10px;
       padding: 28px 26px;
-      box-shadow: 8px 8px 0 #111111;
+      box-shadow: 8px 8px 0 #073b4c;
       text-align: center;
     }
     .badge {
@@ -49,8 +49,8 @@
       font-weight: 700;
       letter-spacing: 0.08em;
       text-transform: uppercase;
-      color: #fafaf7;
-      background: #111111;
+      color: #fafaf6;
+      background: #073b4c;
       padding: 4px 12px;
       border-radius: 4px;
       margin-bottom: 12px;
@@ -59,13 +59,13 @@
       font-size: 28px;
       font-weight: 900;
       margin-bottom: 8px;
-      color: #111111;
+      color: #073b4c;
       letter-spacing: -0.02em;
     }
     .subtitle {
       font-size: 14px;
       line-height: 1.5;
-      color: #3f3f46;
+      color: #334155;
       margin-bottom: 20px;
     }
     .actions {
@@ -75,12 +75,12 @@
       margin-bottom: 18px;
     }
     button.primary {
-      background: #111111;
-      color: #fafaf7;
+      background: #073b4c;
+      color: #fafaf6;
       font-family: inherit;
       font-weight: 800;
       font-size: 17px;
-      border: 2px solid #111111;
+      border: 2px solid #073b4c;
       border-radius: 8px;
       padding: 14px 20px;
       cursor: pointer;
@@ -88,44 +88,44 @@
     }
     button.primary:hover:not(:disabled) {
       transform: translate(-1px, -1px);
-      box-shadow: 4px 4px 0 #52525b;
+      box-shadow: 4px 4px 0 #b52822;
     }
     button.primary:disabled {
       opacity: 0.42;
       cursor: not-allowed;
     }
     button.secondary {
-      background: #fafaf7;
-      color: #111111;
+      background: #fafaf6;
+      color: #073b4c;
       font-family: inherit;
       font-weight: 700;
       font-size: 14px;
-      border: 2px solid #111111;
+      border: 2px solid #073b4c;
       border-radius: 8px;
       padding: 11px 18px;
       cursor: pointer;
     }
     button.secondary:hover {
-      background: #e4e4e7;
+      background: #e2ece9;
     }
     .vr-status {
       font-size: 13px;
       font-weight: 700;
-      color: #18181b;
+      color: #0b6e64;
       margin-bottom: 14px;
       min-height: 18px;
     }
     .controls {
       text-align: left;
-      background: #f1f1ec;
-      border: 2px solid #111111;
+      background: #f0f5f3;
+      border: 2px solid #073b4c;
       border-radius: 8px;
       padding: 14px 16px;
       font-size: 12.5px;
       line-height: 1.55;
-      color: #27272a;
+      color: #1e293b;
     }
-    .controls strong { color: #09090b; }
+    .controls strong { color: #073b4c; }
     .controls ul { padding-left: 18px; margin-top: 4px; }
     #floating-bar {
       position: fixed;
@@ -137,26 +137,27 @@
     }
     #floating-bar.visible { display: flex; }
     .mini-btn {
-      background: #fafaf7;
-      color: #111111;
+      background: #fafaf6;
+      color: #073b4c;
       font-family: inherit;
-      border: 2px solid #111111;
+      border: 2px solid #073b4c;
       border-radius: 6px;
       padding: 7px 12px;
       font-size: 12.5px;
       font-weight: 700;
       cursor: pointer;
-      box-shadow: 3px 3px 0 #111111;
+      box-shadow: 3px 3px 0 #073b4c;
     }
   </style>
 </head>
 <body>
   <div id="overlay">
     <div class="card">
-      <div class="badge">16mm Monochrome Dot-Art · Right-Hander Point Break · WebXR</div>
-      <h1>BREAKWATER SUP VR</h1>
+      <div class="badge">16mm Coastal Halftone · Pure Drop-In Surf · WebXR</div>
+      <h1>BREAKWATER SURF VR</h1>
       <p class="subtitle">
-        Catch right-hander waves peeling off the rocky breakwater tip in overexposed 16mm halftone ink.
+        Auto drop-in on clean right-hander waves peeling off the lighthouse breakwater.
+        Spread your arms and tilt your hands against the horizon to carve.
       </p>
 
       <div id="vr-status" class="vr-status">Checking WebXR headset support…</div>
@@ -167,14 +168,15 @@
       </div>
 
       <div class="controls">
-        <strong>Quest 2 Paddle &amp; Controls:</strong>
+        <strong>Quest 2 Surf Controls (No Paddle, No Head Lean):</strong>
         <ul>
-          <li><strong>Grip the Paddle:</strong> Hold <strong>Top Trigger (Index)</strong> with your upper hand for the T-grip, and <strong>Middle Trigger (Grip)</strong> with your lower hand for the shaft.</li>
-          <li><strong>Steer &amp; Carve:</strong> Dip &amp; angle the blade in the wave face, and <strong>lean your headset</strong> left/right to carve rails.</li>
-          <li><strong>A / X:</strong> Reset to lineup · <strong>B / Y:</strong> Calibrate stance · <strong>Left Stick Click:</strong> Settings</li>
+          <li><strong>Auto Drop-In:</strong> Wait out the back — your board drops in automatically as the set wave lifts your tail.</li>
+          <li><strong>Carve on the Wave:</strong> Spread your arms wide like a surfer. <strong>Lower your right hand / raise your left</strong> to carve right; <strong>lower your left / raise your right</strong> to carve left.</li>
+          <li><strong>Wipeout:</strong> Automatically puts you back out the back waiting for the next ride.</li>
+          <li><strong>A / X:</strong> Return out the back · <strong>Left Stick Click:</strong> Settings</li>
         </ul>
         <div style="margin-top:8px;">
-          <strong>Desktop Preview:</strong> <code>W/S</code> paddle · <code>A/D</code> lean · <code>Q/E</code> rudder · <code>Right-Drag</code> look · <code>R</code> lineup · <code>M</code> menu
+          <strong>Desktop Preview:</strong> <code>A / D</code> tilt arms to carve · <code>Right-Drag</code> look · <code>R</code> out the back · <code>M</code> settings
         </div>
       </div>
     </div>
@@ -182,7 +184,7 @@
 
   <div id="floating-bar">
     <button id="btn-reenter-vr" class="mini-btn" style="display:none;">Enter VR</button>
-    <button id="btn-lineup" class="mini-btn">Reset Lineup (R)</button>
+    <button id="btn-lineup" class="mini-btn">Out the Back (R)</button>
     <button id="btn-menu" class="mini-btn">Settings (M)</button>
   </div>
 

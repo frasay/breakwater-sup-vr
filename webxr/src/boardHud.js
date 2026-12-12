@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 
-const MENU_ITEMS = 6;
+const MENU_ITEMS = 5;
 
 /**
- * Diegetic 3D board-nose telemetry HUD + floating toast + toggleable Surf & Comfort Menu,
- * styled in crisp high-contrast 16mm black-and-white ink-on-paper.
+ * Diegetic 3D board-nose HUD with real-time Arms-vs-Horizon Balance Bar,
+ * floating toast notifications, and Surf & Comfort Settings Menu.
  */
 export class BoardHud {
   constructor(supBoard, settings) {
@@ -29,12 +29,12 @@ export class BoardHud {
   _buildBoardPanel() {
     this._hudCanvas = document.createElement('canvas');
     this._hudCanvas.width = 512;
-    this._hudCanvas.height = 176;
+    this._hudCanvas.height = 186;
     this._hudCtx = this._hudCanvas.getContext('2d');
     this._hudTex = new THREE.CanvasTexture(this._hudCanvas);
 
     const mesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.72, 0.25),
+      new THREE.PlaneGeometry(0.68, 0.25),
       new THREE.MeshBasicMaterial({ map: this._hudTex, transparent: true, depthWrite: false })
     );
     mesh.rotation.x = THREE.MathUtils.degToRad(-52);
@@ -43,13 +43,13 @@ export class BoardHud {
 
   _buildToastPanel() {
     this._toastCanvas = document.createElement('canvas');
-    this._toastCanvas.width = 680;
+    this._toastCanvas.width = 700;
     this._toastCanvas.height = 96;
     this._toastCtx = this._toastCanvas.getContext('2d');
     this._toastTex = new THREE.CanvasTexture(this._toastCanvas);
 
     this._toastMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.22, 0.18),
+      new THREE.PlaneGeometry(1.24, 0.18),
       new THREE.MeshBasicMaterial({ map: this._toastTex, transparent: true, depthWrite: false })
     );
     this._toastMesh.position.set(0, 0.85, -0.35);
@@ -60,12 +60,12 @@ export class BoardHud {
   _buildMenuPanel() {
     this._menuCanvas = document.createElement('canvas');
     this._menuCanvas.width = 660;
-    this._menuCanvas.height = 410;
+    this._menuCanvas.height = 370;
     this._menuCtx = this._menuCanvas.getContext('2d');
     this._menuTex = new THREE.CanvasTexture(this._menuCanvas);
 
     this._menuMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.10, 0.68),
+      new THREE.PlaneGeometry(1.08, 0.62),
       new THREE.MeshBasicMaterial({ map: this._menuTex, transparent: true, depthWrite: false })
     );
     this._menuMesh.position.set(0, 1.05, -0.55);
@@ -76,20 +76,20 @@ export class BoardHud {
 
   showToast(msg, duration = 2.6) {
     const ctx = this._toastCtx;
-    ctx.clearRect(0, 0, 680, 96);
-    ctx.fillStyle = 'rgba(248, 248, 245, 0.94)';
-    ctx.strokeStyle = '#111111';
+    ctx.clearRect(0, 0, 700, 96);
+    ctx.fillStyle = 'rgba(248, 248, 243, 0.94)';
+    ctx.strokeStyle = '#073b4c';
     ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.roundRect(10, 10, 660, 76, 12);
+    ctx.roundRect(10, 10, 680, 76, 12);
     ctx.fill();
     ctx.stroke();
 
-    ctx.font = 'bold 28px monospace';
-    ctx.fillStyle = '#111111';
+    ctx.font = 'bold 26px monospace';
+    ctx.fillStyle = '#073b4c';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(msg, 340, 48);
+    ctx.fillText(msg, 350, 48);
     this._toastTex.needsUpdate = true;
 
     this._toastMesh.visible = true;
@@ -112,10 +112,9 @@ export class BoardHud {
     switch (this.selectedIndex) {
       case 0: this.settings.cycleWavePreset(); break;
       case 1: this.settings.toggleBreakDirection(); break;
-      case 2: this.settings.cycleLeanSensitivity(); break;
+      case 2: this.settings.cycleCarveSensitivity(); break;
       case 3: this.settings.cycleHorizonTilt(); break;
-      case 4: this.settings.toggleGripMode(); break;
-      case 5: this.toggleMenu(); break;
+      case 4: this.toggleMenu(); break;
     }
     this._redrawMenu();
   }
@@ -123,31 +122,29 @@ export class BoardHud {
   _redrawMenu() {
     if (!this._menuCtx || !this.settings) return;
     const ctx = this._menuCtx;
-    ctx.clearRect(0, 0, 660, 410);
-    ctx.fillStyle = 'rgba(248, 248, 245, 0.95)';
-    ctx.strokeStyle = '#111111';
+    ctx.clearRect(0, 0, 660, 370);
+    ctx.fillStyle = 'rgba(248, 248, 243, 0.95)';
+    ctx.strokeStyle = '#073b4c';
     ctx.lineWidth = 5;
     ctx.beginPath();
-    ctx.roundRect(8, 8, 644, 394, 14);
+    ctx.roundRect(8, 8, 644, 354, 14);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = '#111111';
+    ctx.fillStyle = '#073b4c';
     ctx.font = 'bold 26px monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('BREAKWATER SUP — SETTINGS', 330, 48);
+    ctx.fillText('BREAKWATER SURF — SETTINGS', 330, 48);
 
     const breakStr = this.settings.breakDirection > 0 ? 'Right-Hander' : 'Left-Hander';
-    const leanStr = this.settings.leanSensitivity < 0.05 ? 'Off (Paddle Only)' : `${Math.round(this.settings.leanSensitivity * 100)}%`;
+    const carveStr = `${Math.round(this.settings.carveSensitivity * 100)}%`;
     const tiltStr = this.settings.horizonTiltFactor < 0.05 ? 'Locked 0% (Comfort)' : `${Math.round(this.settings.horizonTiltFactor * 100)}%`;
-    const gripStr = this.settings.gripMode === 'triggers' ? 'Top Trigger + Mid Grip' : 'Auto-Hold';
 
     const rows = [
-      `Wave Size:    ${this.settings.getWavePresetName()}`,
-      `Point Break:  ${breakStr}`,
-      `Headset Lean: ${leanStr}`,
-      `Horizon Tilt: ${tiltStr}`,
-      `Paddle Grip:  ${gripStr}`,
+      `Wave Size:      ${this.settings.getWavePresetName()}`,
+      `Point Break:    ${breakStr}`,
+      `Arm Carve Sens: ${carveStr}`,
+      `Horizon Tilt:   ${tiltStr}`,
       'Close Menu',
     ];
 
@@ -156,9 +153,9 @@ export class BoardHud {
     rows.forEach((row, idx) => {
       const y = 104 + idx * 44;
       if (idx === this.selectedIndex) {
-        ctx.fillStyle = '#111111';
+        ctx.fillStyle = '#073b4c';
         ctx.fillRect(34, y - 26, 592, 36);
-        ctx.fillStyle = '#fafafa';
+        ctx.fillStyle = '#f8fafc';
         ctx.fillText(`> ${row}`, 48, y);
       } else {
         ctx.fillStyle = '#18181b';
@@ -169,51 +166,80 @@ export class BoardHud {
     ctx.textAlign = 'center';
     ctx.font = '17px monospace';
     ctx.fillStyle = '#3f3f46';
-    ctx.fillText('Stick: Select | A/X: Change | Keys 1-5 on Desktop', 330, 380);
+    ctx.fillText('Stick: Select | A/X: Change | Keys 1-4 on Desktop', 330, 340);
     this._menuTex.needsUpdate = true;
   }
 
   _redrawBoardHud() {
     if (!this._hudCtx || !this.settings || !this.supBoard) return;
     const ctx = this._hudCtx;
-    ctx.clearRect(0, 0, 512, 176);
+    ctx.clearRect(0, 0, 512, 186);
 
-    ctx.fillStyle = 'rgba(248, 248, 245, 0.90)';
-    ctx.strokeStyle = '#111111';
+    ctx.fillStyle = 'rgba(248, 248, 243, 0.90)';
+    ctx.strokeStyle = '#073b4c';
     ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.roundRect(6, 6, 500, 164, 12);
+    ctx.roundRect(6, 6, 500, 174, 12);
     ctx.fill();
     ctx.stroke();
 
     const kmh = (this.settings.boardSpeedMps * 3.6).toFixed(1);
-    let leanArrow = '  |  ';
-    if (this.supBoard.leanLateral > 0.2) leanArrow = '  |>>';
-    else if (this.supBoard.leanLateral < -0.2) leanArrow = '<<|  ';
 
     ctx.textAlign = 'center';
-    ctx.font = 'bold 27px monospace';
-    ctx.fillStyle = '#111111';
-    ctx.fillText(`${this.settings.rideState}  ${kmh} km/h  [${leanArrow}]`, 256, 50);
+    ctx.font = 'bold 26px monospace';
+    ctx.fillStyle = this.settings.rideState === 'RIDING' ? '#0b6e64' : '#073b4c';
+    ctx.fillText(`${this.settings.rideState}   ${kmh} km/h`, 256, 42);
 
-    ctx.font = '21px monospace';
-    ctx.fillStyle = '#27272a';
+    // Visual Arms-vs-Horizon Carve Bar
+    const cx = 256;
+    const cy = 84;
+    const barHalf = 110;
+    // Dotted flat horizon reference
+    ctx.strokeStyle = 'rgba(7, 59, 76, 0.35)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 6]);
+    ctx.beginPath();
+    ctx.moveTo(cx - barHalf - 16, cy);
+    ctx.lineTo(cx + barHalf + 16, cy);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Live arm tilt bar (right hand lower -> right end dips down)
+    const angle = this.supBoard.armCarveInput * 0.34;
+    const dx = Math.cos(angle) * barHalf;
+    const dy = Math.sin(angle) * barHalf;
+    ctx.strokeStyle = '#b52822';
+    ctx.lineWidth = 6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx - dx, cy - dy);
+    ctx.lineTo(cx + dx, cy + dy);
+    ctx.stroke();
+
+    ctx.fillStyle = '#073b4c';
+    ctx.beginPath();
+    ctx.arc(cx - dx, cy - dy, 7, 0, Math.PI * 2);
+    ctx.arc(cx + dx, cy + dy, 7, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.font = '20px monospace';
+    ctx.fillStyle = '#1e293b';
     ctx.fillText(
-      `Set: ${this.settings.nextWaveEta.toFixed(1)}s  Ride: ${this.settings.currentRideTime.toFixed(1)}s (Best ${this.settings.bestRideTime.toFixed(1)}s)`,
+      `Next Set: ${this.settings.nextWaveEta.toFixed(1)}s  Ride: ${this.settings.currentRideTime.toFixed(1)}s (Best ${this.settings.bestRideTime.toFixed(1)}s)`,
       256,
-      98
+      132
     );
 
-    ctx.font = '16px monospace';
-    ctx.fillStyle = '#3f3f46';
-    ctx.fillText('Top Trig: T-Grip | Mid Trig: Shaft | A/X: Lineup', 256, 142);
+    ctx.font = '15px monospace';
+    ctx.fillStyle = '#475569';
+    ctx.fillText('Spread Arms & Tilt Hands to Carve | A/X: Out Back', 256, 162);
     this._hudTex.needsUpdate = true;
   }
 
   update(delta) {
     if (!this.supBoard) return;
     const qYaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.supBoard.yaw);
-    const offset = new THREE.Vector3(0, 0.24, -1.02).applyQuaternion(qYaw);
+    const offset = new THREE.Vector3(0, 0.22, -0.84).applyQuaternion(qYaw);
     this.group.position.copy(this.supBoard.position).add(offset);
     this.group.quaternion.copy(qYaw);
 
@@ -223,7 +249,7 @@ export class BoardHud {
     }
 
     this._hudRedrawAccum += delta;
-    if (this._hudRedrawAccum >= 0.1) {
+    if (this._hudRedrawAccum >= 0.08) {
       this._hudRedrawAccum = 0.0;
       this._redrawBoardHud();
     }

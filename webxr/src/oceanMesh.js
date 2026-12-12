@@ -103,7 +103,7 @@ void main() {
   vec4 world_pos = modelMatrix * vec4(position, 1.0);
   vec3 eval = evaluate_ocean(world_pos.x, world_pos.z, u_time);
 
-  const float eps = 0.30;
+  const float eps = 0.28;
   float hxp = evaluate_ocean(world_pos.x + eps, world_pos.z, u_time).x;
   float hxm = evaluate_ocean(world_pos.x - eps, world_pos.z, u_time).x;
   float hzp = evaluate_ocean(world_pos.x, world_pos.z + eps, u_time).x;
@@ -121,7 +121,7 @@ void main() {
 }
 `;
 
-// 16mm Overexposed Black & White Halftone Dot-Art + "Take on Me" Pencil-Sketch Ocean Shader
+// 16mm Overexposed Halftone Dot-Art + Deep Blue-Green Ink Sketch Ocean Shader
 const OCEAN_FRAGMENT_SHADER = /* glsl */ `
 precision highp float;
 
@@ -164,83 +164,82 @@ void main() {
   vec3 V = normalize(cameraPosition - v_world_pos);
   vec3 H = normalize(L + V);
 
-  // Multi-scale animated water ripples for rich graphic surface detail
+  // Rich 3-octave animated surface ripples & wave-face striations
   vec2 uv1 = v_world_pos.xz * 0.28 + vec2(0.0, -u_time * 0.62);
-  vec2 uv2 = v_world_pos.xz * 0.68 + vec2(u_time * 0.26 * u_break_dir, -u_time * 0.42);
-  vec2 uv3 = v_world_pos.xz * 1.45 + vec2(-u_time * 0.18, -u_time * 0.85);
+  vec2 uv2 = v_world_pos.xz * 0.72 + vec2(u_time * 0.28 * u_break_dir, -u_time * 0.44);
+  vec2 uv3 = v_world_pos.xz * 1.65 + vec2(-u_time * 0.20, -u_time * 0.90);
   float n1 = value_noise(uv1);
   float n2 = value_noise(uv2);
   float n3 = value_noise(uv3);
-  float ripple = n1 * 0.50 + n2 * 0.32 + n3 * 0.18;
+  float ripple = n1 * 0.48 + n2 * 0.34 + n3 * 0.18;
 
-  // Perturb normal slightly for crisp hand-drawn water shimmer
-  vec3 N_rip = normalize(N + vec3((n2 - 0.5) * 0.16, 0.0, (n3 - 0.5) * 0.16));
+  vec3 N_rip = normalize(N + vec3((n2 - 0.5) * 0.18, 0.0, (n3 - 0.5) * 0.18));
 
-  // Base overexposed B&W water luminance: dark troughs -> luminous sunlit faces
   float ndotl = clamp(dot(N_rip, L), 0.0, 1.0);
   float fresnel = pow(1.0 - clamp(dot(N_rip, V), 0.0, 1.0), 2.8);
-  float spec = pow(clamp(dot(N_rip, H), 0.0, 1.0), 38.0);
+  float spec = pow(clamp(dot(N_rip, H), 0.0, 1.0), 40.0);
   float height_grad = clamp((v_wave_height + 0.55) / 2.5, 0.0, 1.0);
 
-  // Overexposed 16mm tonal curve
-  float lum = 0.20 + 0.46 * height_grad + 0.36 * ndotl + 0.24 * v_face_energy + 0.28 * fresnel;
-  lum += spec * 0.95 + (ripple - 0.5) * 0.14;
+  // Overexposed 16mm luminance
+  float lum = 0.20 + 0.45 * height_grad + 0.36 * ndotl + 0.25 * v_face_energy + 0.26 * fresnel;
+  lum += spec * 0.95 + (ripple - 0.5) * 0.15;
   lum = clamp((lum - 0.12) * 1.28 + 0.10, 0.0, 1.0);
 
-  // Screen-space 45-degree halftone dot matrix (classic dot-art stipple)
-  vec2 sc = gl_FragCoord.xy / 4.8;
+  // 45-degree halftone dot matrix
+  vec2 sc = gl_FragCoord.xy / 4.6;
   float c45 = 0.7071;
   vec2 rot_sc = vec2(sc.x * c45 - sc.y * c45, sc.x * c45 + sc.y * c45);
   vec2 cell = fract(rot_sc) - 0.5;
   float dist_dot = length(cell);
   float dot_radius = (1.0 - lum) * 0.66;
-  float dot_ink = 1.0 - smoothstep(dot_radius - 0.10, dot_radius + 0.10, dist_dot);
+  float dot_ink = 1.0 - smoothstep(dot_radius - 0.09, dot_radius + 0.09, dist_dot);
 
-  // Hand-drawn ink wave contour lines & flow strokes ("Take on Me" pencil aesthetic)
-  // 1) Topographic height contours tracing the concave wave face
-  float contour_phase = v_wave_height * 4.8 + (n1 - 0.5) * 0.55;
+  // Hand-drawn deep blue-green topographic wave contours & flow lines
+  float contour_phase = v_wave_height * 5.2 + (n1 - 0.5) * 0.55;
   float contour_f = abs(fract(contour_phase) - 0.5);
   float slope_mag = length(N.xz);
-  float contour_line = (1.0 - smoothstep(0.03, 0.085, contour_f)) * smoothstep(0.08, 0.30, slope_mag) * 0.85;
+  float contour_line = (1.0 - smoothstep(0.028, 0.08, contour_f)) * smoothstep(0.07, 0.28, slope_mag) * 0.88;
 
-  // 2) Flowing surface ripple ink strokes so speed reads effortlessly in VR
-  float flow_stroke = smoothstep(0.68, 0.80, n2 * 0.6 + n3 * 0.4) * (1.0 - smoothstep(0.70, 0.95, lum)) * 0.55;
+  // Flowing water-face sketch strokes
+  float flow_stroke = smoothstep(0.66, 0.79, n2 * 0.58 + n3 * 0.42) * (1.0 - smoothstep(0.68, 0.94, lum)) * 0.62;
 
-  // 3) Cross-hatch pencil shading inside deep steep troughs
-  float hatch_coord = (gl_FragCoord.x * 0.72 - gl_FragCoord.y * 0.58) * 0.36;
-  float hatch_line = smoothstep(0.58, 0.88, sin(hatch_coord + n1 * 3.0));
-  float trough_hatch = (1.0 - smoothstep(0.10, 0.42, lum)) * hatch_line * 0.60;
+  // Deep trough diagonal pencil hatching
+  float hatch_coord = (gl_FragCoord.x * 0.72 - gl_FragCoord.y * 0.58) * 0.38;
+  float hatch_line = smoothstep(0.56, 0.88, sin(hatch_coord + n1 * 3.2));
+  float trough_hatch = (1.0 - smoothstep(0.08, 0.42, lum)) * hatch_line * 0.62;
 
-  // Crisp ink-outlined whitewater foam & lace trails
-  float foam_pat = n1 * 0.48 + n2 * 0.34 + n3 * 0.18;
-  float foam_val = v_foam + (foam_pat - 0.5) * 0.38;
+  // Crisp ink-outlined whitewater foam & trailing lace
+  float foam_pat = n1 * 0.46 + n2 * 0.34 + n3 * 0.20;
+  float foam_val = v_foam + (foam_pat - 0.5) * 0.40;
   float foam_fill = smoothstep(0.36, 0.54, foam_val);
-  // Crisp black ink outline hugging the edge of every whitewater patch!
-  float foam_ink_edge = smoothstep(0.27, 0.36, foam_val) * (1.0 - smoothstep(0.36, 0.46, foam_val)) * 0.92;
-  // Fine foam lace lines trailing down the glassy face
-  float lace = smoothstep(0.70, 0.84, foam_pat) * smoothstep(0.16, 0.42, v_foam) * 0.75;
+  float foam_ink_edge = smoothstep(0.26, 0.36, foam_val) * (1.0 - smoothstep(0.36, 0.46, foam_val)) * 0.94;
+  float lace = smoothstep(0.69, 0.83, foam_pat) * smoothstep(0.15, 0.42, v_foam) * 0.78;
   float total_foam = clamp(max(foam_fill, lace), 0.0, 1.0);
 
-  // Compose ink vs overexposed paper white
-  float ink = clamp(max(max(dot_ink * 0.84, contour_line), max(trough_hatch, flow_stroke)), 0.0, 1.0);
-  float paper = mix(0.96, 0.07, ink);
+  // Deep Blue-Green Ink Palette over Overexposed Bright Seafoam-Paper Highlights
+  vec3 deep_blue_ink = vec3(0.02, 0.17, 0.28);     // Deep ocean Prussian blue-teal
+  vec3 emerald_teal_ink = vec3(0.03, 0.38, 0.37);  // Rich coastal blue-green on sunlit faces
+  vec3 ink_col = mix(deep_blue_ink, emerald_teal_ink, clamp(v_face_energy * 0.85 + height_grad * 0.35, 0.0, 1.0));
+  vec3 paper_col = mix(vec3(0.90, 0.96, 0.95), vec3(0.98, 0.99, 0.97), smoothstep(0.35, 0.90, lum));
 
-  // Blown-out pure white sun glints & foam highlights
-  paper = mix(paper, 0.99, clamp(spec * 0.9, 0.0, 1.0));
-  paper = mix(paper, 0.06, foam_ink_edge);
-  paper = mix(paper, 0.99, total_foam);
+  float ink_mask = clamp(max(max(dot_ink * 0.88, contour_line), max(trough_hatch, flow_stroke)), 0.0, 1.0);
+  vec3 col = mix(paper_col, ink_col, ink_mask);
 
-  // Overexposed bright white misty horizon fade
+  // Blown-out overexposed sun glints, crisp deep-teal foam outline, pure white foam crest
+  col = mix(col, vec3(0.99, 0.995, 0.98), clamp(spec * 0.92, 0.0, 1.0));
+  col = mix(col, deep_blue_ink * 0.75, foam_ink_edge);
+  col = mix(col, vec3(0.985, 0.99, 0.98), total_foam);
+
+  // Overexposed bright coastal mist toward horizon
   float dist = length(v_world_pos.xz - cameraPosition.xz);
-  float haze = smoothstep(105.0, 230.0, dist);
-  paper = mix(paper, 0.95, haze * 0.85);
+  float haze = smoothstep(105.0, 235.0, dist);
+  col = mix(col, vec3(0.94, 0.965, 0.96), haze * 0.84);
 
   // 18fps 16mm celluloid film grain
   float film_frame = floor(u_time * 18.0);
-  float grain = (hash12(floor(gl_FragCoord.xy * 0.5) + film_frame * 19.7) - 0.5) * 0.15;
+  float grain = (hash12(floor(gl_FragCoord.xy * 0.5) + film_frame * 19.7) - 0.5) * 0.14;
+  col = clamp(col + vec3(grain), 0.03, 1.0);
 
-  float final_bw = clamp(paper + grain, 0.04, 1.0);
-  vec3 col = vec3(final_bw, final_bw * 0.995, final_bw * 0.98);
   gl_FragColor = vec4(col, 1.0);
 }
 `;
@@ -249,7 +248,7 @@ export class OceanMesh {
   constructor(waveField) {
     this.waveField = waveField;
     this.group = new THREE.Group();
-    this.gridSegments = 112;
+    this.gridSegments = 120;
     this.halfExtent = 240.0;
     this.snapStep = 2.0;
 
@@ -321,10 +320,18 @@ export class OceanMesh {
   }
 
   _buildLipSpray() {
-    this._sprayCount = 64;
-    const geo = new THREE.IcosahedronGeometry(0.26, 0);
-    // Crisp paper-white spray puffs with thin black ink contour
-    const mat = createInkMaterial({ tone: 0.98, contrast: 1.4, dotScale: 5.5, outline: 0.72, hatch: 0.0, grain: 0.12 });
+    this._sprayCount = 72;
+    const geo = new THREE.IcosahedronGeometry(0.25, 0);
+    const mat = createInkMaterial({
+      lightColor: 0xf9fcfb,
+      inkColor: 0x0a4a52,
+      tone: 0.96,
+      contrast: 1.4,
+      dotScale: 5.0,
+      outline: 0.72,
+      hatch: 0.0,
+      grain: 0.12,
+    });
     this._sprayMesh = new THREE.InstancedMesh(geo, mat, this._sprayCount);
     this._sprayMesh.frustumCulled = false;
     this._sprayData = [];
@@ -353,11 +360,11 @@ export class OceanMesh {
       if (s.life >= 1.0 && peelPts.length > 0) {
         const pt = peelPts[i % peelPts.length];
         s.pos.set(
-          pt.x + (Math.random() - 0.5) * 3.4,
+          pt.x + (Math.random() - 0.5) * 3.6,
           pt.y + 0.18,
           pt.z + 0.45 + (Math.random() - 0.5) * 1.6
         );
-        s.vel.set((Math.random() - 0.5) * 2.4, 2.3 + Math.random() * 2.6, 2.0 + Math.random() * 2.4);
+        s.vel.set((Math.random() - 0.5) * 2.5, 2.3 + Math.random() * 2.7, 2.0 + Math.random() * 2.4);
         s.life = 0.0;
       } else {
         s.vel.y -= 7.6 * delta;

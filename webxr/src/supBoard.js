@@ -16,9 +16,12 @@ function wrapAngle(a) {
 }
 
 /**
- * 9'6" stylized surf-SUP board with multi-point wave buoyancy,
- * gravity wave drop-in, planing pocket boost, fin grip, rail carving,
- * soft rock deflection, and wake spray.
+ * Pure Drop-In Surfboard (7'4" stylized coastal thruster):
+ * - Waits smoothly out the back beside the breakwater tip until a clean set wave arrives.
+ * - Automatically drops into the wave face (no paddling needed).
+ * - Steers & carves purely via arms-vs-horizon hand tilt (lower right hand to carve right,
+ *   lower left hand to carve left).
+ * - Wiping out returns the surfer smoothly out the back waiting for the next ride.
  */
 export class SupBoard {
   constructor(waveField, coastalEnv, settings) {
@@ -26,40 +29,39 @@ export class SupBoard {
     this.coastalEnv = coastalEnv;
     this.settings = settings;
 
-    this.boardLength = 2.90;
-    this.boardWidth = 0.78;
-    this.boardMass = 82.0;
+    this.boardLength = 2.35;
+    this.boardWidth = 0.64;
 
-    this.gravitySlopeGain = 19.5;
-    this.planingBoostGain = 12.5;
-    this.forwardDragCoeff = 0.22;
-    this.finLateralGrip = 6.2;
-    this.carveTurnGain = 0.42;
-    this.yawDamping = 3.0;
-    this.maxSurfSpeed = 13.5;
+    this.gravitySlopeGain = 21.5;
+    this.planingBoostGain = 14.5;
+    this.forwardDragCoeff = 0.20;
+    this.finLateralGrip = 6.8;
+    this.carveTurnGain = 0.48;
+    this.yawDamping = 3.1;
+    this.maxSurfSpeed = 14.2;
 
     this.group = new THREE.Group();
     this.visualRoot = new THREE.Group();
     this.group.add(this.visualRoot);
 
     this.velocity = new THREE.Vector3();
-    this.yaw = Math.PI - 0.25;
+    this.yaw = Math.PI - 0.28;
     this.yawRate = 0.0;
     this.visualPitch = 0.0;
     this.visualRoll = 0.0;
     this.deckHeightY = 0.0;
 
-    this.leanLateral = 0.0;
-    this.leanForeAft = 0.0;
+    // Pure arms-vs-horizon steering input (-1 = carve left, +1 = carve right)
+    this.armCarveInput = 0.0;
+    // Arm spread factor (0 = tucked in, 1 = wide surfer balance stance)
+    this.armSpreadFactor = 0.8;
     this.assistYawInput = 0.0;
 
-    this._paddleForceWorld = new THREE.Vector3();
-    this._paddleTorqueY = 0.0;
-    this._paddleImmersionRecent = 0.0;
-
+    this.isWaitingOutBack = true;
     this.isRidingWave = false;
     this.isWipedOut = false;
     this._wipeoutTimer = 0.0;
+    this._bayIdleTimer = 0.0;
     this._balance = 1.0;
     this._lastFramePos = new THREE.Vector3();
 
@@ -99,30 +101,40 @@ export class SupBoard {
       this.deckHeightY = 0.0;
     }
 
-    this.yaw = Math.PI - 0.25 * bdir;
+    this.yaw = Math.PI - 0.28 * bdir;
     this.yawRate = 0.0;
     this.velocity.set(0, 0, 0);
     this.visualPitch = 0.0;
     this.visualRoll = 0.0;
+    this.isWaitingOutBack = true;
     this.isRidingWave = false;
     this.isWipedOut = false;
     this._wipeoutTimer = 0.0;
+    this._bayIdleTimer = 0.0;
     this._balance = 1.0;
     this._lastFramePos.copy(this.group.position);
     this._applyVisualTransform();
 
     if (this.settings) {
       this.settings.recordRideFinished();
-      this.settings.rideState = 'LINEUP';
+      this.settings.rideState = 'OUT BACK';
       this.settings.balanceStability = 1.0;
     }
     if (this.onReset) this.onReset();
   }
 
-  applyPaddleHydroForce(forceWorld, torqueY, immersion) {
-    this._paddleForceWorld.add(forceWorld);
-    this._paddleTorqueY += torqueY;
-    this._paddleImmersionRecent = Math.max(this._paddleImmersionRecent, immersion);
+  triggerWipeout() {
+    if (this.isWipedOut) return;
+    this.isWipedOut = true;
+    this._wipeoutTimer = 1.65;
+    this.isRidingWave = false;
+    this.isWaitingOutBack = false;
+    this.velocity.multiplyScalar(0.28);
+    if (this.settings) {
+      this.settings.recordRideFinished();
+      this.settings.rideState = 'WIPEOUT';
+    }
+    if (this.onWipedOut) this.onWipedOut();
   }
 
   step(delta) {
@@ -145,67 +157,79 @@ export class SupBoard {
     const foam = sCenter.foam;
     const faceEnergy = sCenter.faceEnergy;
 
+    // 1. Wipeout -> short splash pause -> automatically return Out the Back waiting for next ride!
     if (this.isWipedOut) {
       this._wipeoutTimer -= delta;
-      this.velocity.lerp(waterVel.clone().multiplyScalar(0.35), clamp(delta * 3.5, 0, 1));
+      this.velocity.lerp(waterVel.clone().multiplyScalar(0.25), clamp(delta * 4.0, 0, 1));
       this.yawRate = lerp(this.yawRate, 0.0, clamp(delta * 4.0, 0, 1));
-      if (this._wipeoutTimer <= 0.0) {
-        this.isWipedOut = false;
-        this._balance = 0.85;
-      }
       this._finishStep(delta, waveH, hNose, hTail, hRight, hLeft, fwd, faceEnergy);
-      this._clearPaddleAccum();
+      if (this._wipeoutTimer <= 0.0) {
+        this.resetToLineup();
+      }
       return;
     }
 
+    const pitchSlope = (hTail - hNose) / (2.0 * halfL);
+    const rollSlope = (hLeft - hRight) / (2.0 * halfW);
+
+    // 2. Waiting Out the Back: hold clean lineup station until a set wave lifts our tail for auto drop-in!
+    if (this.isWaitingOutBack) {
+      const lineupPos = this.waveField.getLineupSpawnPosition();
+      const bdir = this.settings ? this.settings.breakDirection : 1.0;
+      const targetYaw = Math.PI - 0.28 * bdir;
+
+      if ((faceEnergy > 0.14 && pitchSlope > 0.03) || (waveH > 0.72 && pitchSlope > 0.06)) {
+        // Automatic clean drop-in onto the wave face!
+        this.isWaitingOutBack = false;
+        this.velocity.copy(fwd.clone().multiplyScalar(5.2));
+      } else {
+        // Gently bob in the takeoff pocket waiting for the incoming set
+        pos.x = lerp(pos.x, lineupPos.x, clamp(delta * 1.8, 0, 1));
+        pos.z = lerp(pos.z, lineupPos.z, clamp(delta * 1.8, 0, 1));
+        this.yaw = lerp(this.yaw, targetYaw, clamp(delta * 2.5, 0, 1));
+        this.velocity.multiplyScalar(Math.exp(-3.0 * delta));
+        this._finishStep(delta, waveH, hNose, hTail, hRight, hLeft, fwd, faceEnergy);
+        return;
+      }
+    }
+
+    // 3. Active Surf Physics: Wave Drop-In + Arms-vs-Horizon Rail Carving
     const relVel = this.velocity.clone().addScaledVector(waterVel, -0.55);
     const vFwd = relVel.dot(fwd);
     const vLat = relVel.dot(right);
     const speedFwd = this.velocity.dot(fwd);
 
-    const pitchSlope = (hTail - hNose) / (2.0 * halfL);
-    const rollSlope = (hLeft - hRight) / (2.0 * halfW);
-
     const accel = new THREE.Vector3();
     accel.addScaledVector(fwd, pitchSlope * this.gravitySlopeGain);
-    accel.addScaledVector(right, rollSlope * this.gravitySlopeGain * 0.38);
+    accel.addScaledVector(right, rollSlope * this.gravitySlopeGain * 0.36);
 
-    const trimFactor = 1.0 + this.leanForeAft * 0.30;
-    if (faceEnergy > 0.16 && pitchSlope > 0.03) {
-      const catchReadiness = clamp((speedFwd + 1.0) / 3.0, 0.35, 1.35);
-      const catchBoost = faceEnergy * clamp(pitchSlope * 2.8, 0.15, 1.35) * this.planingBoostGain * trimFactor * catchReadiness;
+    if (faceEnergy > 0.14 && pitchSlope > 0.02) {
+      const catchBoost = faceEnergy * clamp(pitchSlope * 2.9, 0.22, 1.4) * this.planingBoostGain;
       accel.addScaledVector(fwd, catchBoost);
-      accel.z += faceEnergy * 2.8;
-    }
-
-    if (this.leanForeAft < -0.25 && speedFwd > 3.5) {
-      accel.addScaledVector(fwd, -Math.abs(this.leanForeAft) * speedFwd * 0.35);
+      // Down-the-line pocket energy keeps the surfboard flying smoothly along the clean wall
+      accel.z += faceEnergy * 3.1;
     }
 
     if (foam > 0.55) {
-      accel.z += foam * 2.6;
+      accel.z += foam * 2.4;
     }
 
-    // Hydrodynamic drag & fin grip
-    accel.addScaledVector(fwd, -(vFwd * this.forwardDragCoeff + vFwd * Math.abs(vFwd) * 0.022));
+    // Hydrodynamic drag & thruster fin directional grip
+    accel.addScaledVector(fwd, -(vFwd * this.forwardDragCoeff + vFwd * Math.abs(vFwd) * 0.020));
     accel.addScaledVector(right, -(vLat * this.finLateralGrip));
 
-    // Paddle propulsion
-    accel.addScaledVector(this._paddleForceWorld, 1.0 / this.boardMass);
+    // Pure Arms-vs-Horizon Carving (NO head lean!)
+    const carveSens = this.settings ? this.settings.carveSensitivity : 1.0;
+    const effCarve = clamp(this.armCarveInput * carveSens, -1.4, 1.4);
 
-    // Carving yaw (headset lean + paddle rudder torque + stick assist)
-    const leanSens = this.settings ? this.settings.leanSensitivity : 1.0;
-    const effLean = clamp(this.leanLateral * leanSens, -1.35, 1.35);
-
-    const speedForCarve = clamp(Math.abs(speedFwd), 0.0, 11.0);
-    const tailPivotBonus = 1.0 + Math.max(-this.leanForeAft, 0.0) * 0.45;
-    const carveYawAccel = -effLean * (0.65 + speedForCarve * this.carveTurnGain) * tailPivotBonus;
-    const paddleYawAccel = this._paddleTorqueY / (this.boardMass * 0.28);
+    const speedForCarve = clamp(Math.abs(speedFwd), 0.0, 12.0);
+    // Positive effCarve (right hand lowered) -> negative yawRate -> carves RIGHT down the line!
+    const carveYawAccel = -effCarve * (0.72 + speedForCarve * this.carveTurnGain);
     const assistYawAccel = -this.assistYawInput * 1.45;
 
-    this.yawRate += (carveYawAccel + paddleYawAccel + assistYawAccel) * delta;
+    this.yawRate += (carveYawAccel + assistYawAccel) * delta;
     this.yawRate *= Math.exp(-this.yawDamping * delta);
-    this.yawRate = clamp(this.yawRate, -2.4, 2.4);
+    this.yawRate = clamp(this.yawRate, -2.6, 2.6);
     this.yaw = wrapAngle(this.yaw + this.yawRate * delta);
 
     this.velocity.addScaledVector(accel, delta);
@@ -215,53 +239,42 @@ export class SupBoard {
       this.velocity.multiplyScalar(this.maxSurfSpeed / horizSpeed);
     }
 
-    // Soft breakwater rock deflection
+    // Breakwater rock collision -> triggers wipeout & returns out the back
     if (this.coastalEnv && this.coastalEnv.rockColliders) {
       for (const rock of this.coastalEnv.rockColliders) {
         const dx = pos.x - rock.x;
         const dz = pos.z - rock.z;
-        const rad = rock.r + 1.65;
+        const rad = rock.r + 1.55;
         const dist = Math.hypot(dx, dz);
         if (dist < rad && dist > 0.001) {
-          const nx = dx / dist;
-          const nz = dz / dist;
-          pos.x = rock.x + nx * rad;
-          pos.z = rock.z + nz * rad;
-          const vn = this.velocity.x * nx + this.velocity.z * nz;
-          if (vn < 0.0) {
-            this.velocity.x -= vn * nx * 1.45;
-            this.velocity.z -= vn * nz * 1.45;
-          }
-          this.velocity.x += nx * 2.0;
-          this.velocity.z += nz * 2.0;
+          this.triggerWipeout();
+          break;
         }
       }
     }
 
-    // Forgiving balance model
+    // Surfer balance & wipeout detection:
+    // Spreading arms wide keeps you balanced; over-tilting inside heavy whitewater drains balance
     let drain = 0.0;
-    if (pitchSlope > 0.34 && this.leanForeAft > 0.65 && speedFwd > 6.5) drain += 0.55;
-    if (foam > 0.88 && Math.abs(effLean) > 0.95) drain += 0.45;
-    if (this._paddleImmersionRecent > 0.25) drain *= 0.45;
-
-    if (drain > 0.0) this._balance = Math.max(0.0, this._balance - drain * delta);
-    else this._balance = Math.min(1.0, this._balance + 0.42 * delta);
-
-    if (this._balance <= 0.02) {
-      this.isWipedOut = true;
-      this._wipeoutTimer = 1.65;
-      this.isRidingWave = false;
-      this.velocity.multiplyScalar(0.35);
-      if (this.settings) {
-        this.settings.recordRideFinished();
-        this.settings.rideState = 'WIPEOUT';
-      }
-      if (this.onWipedOut) this.onWipedOut();
+    const spreadBonus = 1.0 - clamp(this.armSpreadFactor, 0.0, 1.0) * 0.45;
+    if (foam > 0.80 && Math.abs(effCarve) > 0.85) {
+      drain += 0.72 * spreadBonus;
+    }
+    if (foam > 0.92 && speedFwd < 2.2) {
+      drain += 0.55; // Caught in heavy whitewater lip
     }
 
+    if (drain > 0.0) this._balance = Math.max(0.0, this._balance - drain * delta);
+    else this._balance = Math.min(1.0, this._balance + 0.45 * delta);
+
+    if (this._balance <= 0.02) {
+      this.triggerWipeout();
+    }
+
+    // Ride tracking
     const ridingNow =
-      (faceEnergy > 0.24 && speedFwd > 4.2) ||
-      (this.isRidingWave && speedFwd > 3.2 && (faceEnergy > 0.12 || foam > 0.30));
+      (faceEnergy > 0.20 && speedFwd > 3.8) ||
+      (this.isRidingWave && speedFwd > 2.8 && (faceEnergy > 0.10 || foam > 0.25));
     if (ridingNow && !this.isRidingWave) {
       this.isRidingWave = true;
       if (this.settings) this.settings.wavesCaught += 1;
@@ -271,29 +284,33 @@ export class SupBoard {
       if (this.settings) this.settings.recordRideFinished();
     }
 
-    this._finishStep(delta, waveH, hNose, hTail, hRight, hLeft, fwd, faceEnergy);
-    this._clearPaddleAccum();
-  }
+    // After finishing a ride and slowing down in the calm bay, smoothly cycle back out the back
+    if (!this.isRidingWave && !this.isWaitingOutBack && (pos.z > 55.0 || speedFwd < 1.6)) {
+      this._bayIdleTimer += delta;
+      if (this._bayIdleTimer > 2.6) {
+        this.resetToLineup();
+        return;
+      }
+    } else {
+      this._bayIdleTimer = 0.0;
+    }
 
-  _clearPaddleAccum() {
-    this._paddleForceWorld.set(0, 0, 0);
-    this._paddleTorqueY = 0.0;
-    this._paddleImmersionRecent = 0.0;
+    this._finishStep(delta, waveH, hNose, hTail, hRight, hLeft, fwd, faceEnergy);
   }
 
   _finishStep(delta, waveH, hNose, hTail, hRight, hLeft, fwd, faceEnergy) {
     const pos = this.group.position;
     pos.x = clamp(pos.x + this.velocity.x * delta, -165.0, 165.0);
     pos.z = clamp(pos.z + this.velocity.z * delta, -70.0, 108.0);
-    this.deckHeightY = lerp(this.deckHeightY, waveH + 0.06, clamp(delta * 14.0, 0, 1));
+    this.deckHeightY = lerp(this.deckHeightY, waveH + 0.05, clamp(delta * 14.0, 0, 1));
     pos.y = this.deckHeightY;
 
     const halfL = this.boardLength * 0.45;
     const halfW = this.boardWidth * 0.48;
-    const targetPitch = clamp(Math.atan2(hNose - hTail, 2.0 * halfL) - this.leanForeAft * 0.08, -0.55, 0.55);
+    const targetPitch = clamp(Math.atan2(hNose - hTail, 2.0 * halfL), -0.55, 0.55);
     const targetRollWave = Math.atan2(hLeft - hRight, 2.0 * halfW);
-    const carveBank = -this.leanLateral * clamp(this.velocity.length() / 8.0, 0.15, 1.0) * 0.30;
-    const targetRoll = clamp(targetRollWave + carveBank, -0.58, 0.58);
+    const carveBank = -this.armCarveInput * clamp(this.velocity.length() / 7.5, 0.15, 1.0) * 0.36;
+    const targetRoll = clamp(targetRollWave + carveBank, -0.62, 0.62);
 
     this.visualPitch = lerp(this.visualPitch, targetPitch, clamp(delta * 10.0, 0, 1));
     this.visualRoll = lerp(this.visualRoll, targetRoll, clamp(delta * 10.0, 0, 1));
@@ -311,12 +328,12 @@ export class SupBoard {
         this.settings.rideState = 'RIDING';
         this.settings.currentRideTime += delta;
         this.settings.currentRideDistance += pos.distanceTo(this._lastFramePos);
-      } else if (faceEnergy > 0.18 && this.velocity.dot(fwd) > 2.0) {
-        this.settings.rideState = 'CATCHING';
-      } else if (speed > 1.0) {
-        this.settings.rideState = 'PADDLING';
+      } else if (this.isWaitingOutBack) {
+        this.settings.rideState = 'OUT BACK';
+      } else if (faceEnergy > 0.14 && this.velocity.dot(fwd) > 2.0) {
+        this.settings.rideState = 'DROP-IN';
       } else {
-        this.settings.rideState = 'LINEUP';
+        this.settings.rideState = 'GLIDING';
       }
     }
     this._lastFramePos.copy(pos);
@@ -328,43 +345,77 @@ export class SupBoard {
   }
 
   _buildVisual() {
-    // Sculpted 9'6" Surf-SUP Hull in high-contrast 16mm ink-on-paper style
-    const hullGeo = this._createSurfSupGeometry();
-    const hullMat = createInkMaterial({ tone: 0.96, contrast: 1.32, dotScale: 5.0, outline: 1.0, hatch: 0.35 });
+    // Sleek 7'4" Coastal Surfboard in crisp 16mm halftone ink
+    const hullGeo = this._createSurfboardGeometry();
+    const hullMat = createInkMaterial({
+      lightColor: 0xf7f4e8,
+      inkColor: 0x16424a,
+      tone: 0.94,
+      contrast: 1.30,
+      dotScale: 4.8,
+      outline: 1.0,
+      hatch: 0.28,
+    });
     this.visualRoot.add(new THREE.Mesh(hullGeo, hullMat));
 
-    // Bold black ink center stringer stripe
-    const inkDarkMat = createInkMaterial({ tone: 0.08, contrast: 1.5, dotScale: 4.5, outline: 1.0, hatch: 0.90 });
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.014, 2.42), inkDarkMat);
-    stripe.position.set(0, 0.062, -0.04);
+    // Deep blue-green center wood stringer stripe
+    const stringerMat = createInkMaterial({
+      lightColor: 0x197070,
+      inkColor: 0x06262e,
+      tone: 0.45,
+      dotScale: 4.4,
+      outline: 1.0,
+      hatch: 0.72,
+    });
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.012, 2.05), stringerMat);
+    stripe.position.set(0, 0.052, -0.02);
     this.visualRoot.add(stripe);
 
-    // Halftone-shaded charcoal EVA traction deck pad
-    const padMat = createInkMaterial({ tone: 0.24, contrast: 1.42, dotScale: 4.2, outline: 0.96, hatch: 0.85 });
-    const pad = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.016, 1.54), padMat);
-    pad.position.set(0, 0.068, 0.14);
+    // Tail traction stomp pad
+    const padMat = createInkMaterial({
+      lightColor: 0x3b4852,
+      inkColor: 0x0d151a,
+      tone: 0.30,
+      dotScale: 4.2,
+      outline: 0.95,
+      hatch: 0.80,
+    });
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.014, 0.78), padMat);
+    pad.position.set(0, 0.054, 0.56);
     this.visualRoot.add(pad);
 
-    // Bold ink nose chevron so heading reads sharply in VR
-    const barL = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.016, 0.28), inkDarkMat);
-    barL.position.set(-0.08, 0.072, -0.96);
-    barL.rotation.y = -0.58;
-    const barR = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.016, 0.28), inkDarkMat);
-    barR.position.set(0.08, 0.072, -0.96);
-    barR.rotation.y = 0.58;
+    // Classic crimson nose stripe accent matching the lighthouse
+    const redAccent = createInkMaterial({
+      lightColor: 0xd9483b,
+      inkColor: 0x6e1410,
+      tone: 0.68,
+      dotScale: 4.5,
+      outline: 0.98,
+      hatch: 0.55,
+    });
+    const barL = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.014, 0.24), redAccent);
+    barL.position.set(-0.07, 0.060, -0.82);
+    barL.rotation.y = -0.56;
+    const barR = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.014, 0.24), redAccent);
+    barR.position.set(0.07, 0.060, -0.82);
+    barR.rotation.y = 0.56;
     this.visualRoot.add(barL, barR);
 
-    // Center surf fin under tail
-    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.24, 0.26), inkDarkMat);
-    fin.position.set(0, -0.14, 1.05);
-    this.visualRoot.add(fin);
+    // Triple thruster fins underneath tail
+    const centerFin = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.19, 0.21), padMat);
+    centerFin.position.set(0, -0.11, 0.90);
+    const sideFinL = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.16, 0.17), padMat);
+    sideFinL.position.set(-0.18, -0.09, 0.74);
+    const sideFinR = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.16, 0.17), padMat);
+    sideFinR.position.set(0.18, -0.09, 0.74);
+    this.visualRoot.add(centerFin, sideFinL, sideFinR);
   }
 
-  _createSurfSupGeometry() {
-    const zVals = [-1.45, -1.28, -0.95, -0.45, 0.10, 0.65, 1.08, 1.34, 1.45];
-    const wVals = [0.06, 0.24, 0.36, 0.39, 0.39, 0.35, 0.27, 0.17, 0.09];
-    const rocker = [0.11, 0.055, 0.015, 0.0, 0.0, 0.005, 0.02, 0.045, 0.065];
-    const thick = [0.03, 0.065, 0.095, 0.115, 0.115, 0.10, 0.08, 0.055, 0.035];
+  _createSurfboardGeometry() {
+    const zVals = [-1.18, -1.00, -0.72, -0.30, 0.15, 0.58, 0.90, 1.08, 1.18];
+    const wVals = [0.04, 0.18, 0.28, 0.32, 0.32, 0.28, 0.21, 0.13, 0.07];
+    const rocker = [0.10, 0.048, 0.012, 0.0, 0.0, 0.005, 0.018, 0.040, 0.058];
+    const thick = [0.025, 0.055, 0.080, 0.095, 0.095, 0.082, 0.065, 0.045, 0.028];
     const ringPts = 12;
 
     const verts = [];
@@ -419,9 +470,17 @@ export class SupBoard {
   }
 
   _buildWakeSpray() {
-    this._wakeCount = 22;
+    this._wakeCount = 28;
     const geo = new THREE.IcosahedronGeometry(0.11, 0);
-    const mat = createInkMaterial({ tone: 0.98, contrast: 1.4, dotScale: 5.0, outline: 0.80, hatch: 0.0 });
+    const mat = createInkMaterial({
+      lightColor: 0xf9fcfb,
+      inkColor: 0x0a4a52,
+      tone: 0.96,
+      contrast: 1.4,
+      dotScale: 5.0,
+      outline: 0.75,
+      hatch: 0.0,
+    });
     this._wakeMesh = new THREE.InstancedMesh(geo, mat, this._wakeCount);
     this._wakeMesh.frustumCulled = false;
     this._wakeData = [];
@@ -434,19 +493,19 @@ export class SupBoard {
 
   _updateWakeSpray(delta) {
     const speed = this.velocity.length();
-    const active = speed > 3.0 && !this.isWipedOut;
+    const active = speed > 2.8 && !this.isWipedOut;
     for (let i = 0; i < this._wakeCount; i++) {
       const w = this._wakeData[i];
       w.life += delta * 2.2;
       if (w.life >= 1.0 && active) {
-        w.pos.set((Math.random() - 0.5) * 0.58, 0.02, 1.2 + Math.random() * 0.25);
-        w.vel.set((Math.random() - 0.5) * 1.4, 0.7 + Math.random() * 1.1, 1.2 + speed * 0.28);
+        w.pos.set((Math.random() - 0.5) * 0.50, 0.02, 0.95 + Math.random() * 0.25);
+        w.vel.set((Math.random() - 0.5) * 1.6, 0.75 + Math.random() * 1.25, 1.3 + speed * 0.30);
         w.life = 0.0;
       } else {
         w.vel.y -= 6.5 * delta;
         w.pos.addScaledVector(w.vel, delta);
       }
-      const sc = active ? Math.sin(Math.min(w.life, 1.0) * Math.PI) * 1.2 : 0.001;
+      const sc = active ? Math.sin(Math.min(w.life, 1.0) * Math.PI) * 1.25 : 0.001;
       this._dummy.position.copy(w.pos);
       this._dummy.scale.setScalar(Math.max(sc, 0.001));
       this._dummy.updateMatrix();

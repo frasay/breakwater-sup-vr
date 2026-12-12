@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createInkMaterial } from './inkMaterial.js';
 
 function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
@@ -327,37 +328,34 @@ export class SupBoard {
   }
 
   _buildVisual() {
-    // Sculpted 9'6" Surf-SUP Hull
+    // Sculpted 9'6" Surf-SUP Hull in high-contrast 16mm ink-on-paper style
     const hullGeo = this._createSurfSupGeometry();
-    const hullMat = new THREE.MeshStandardMaterial({ color: 0xf5f0e1, roughness: 0.24 });
+    const hullMat = createInkMaterial({ tone: 0.96, contrast: 1.32, dotScale: 5.0, outline: 1.0, hatch: 0.35 });
     this.visualRoot.add(new THREE.Mesh(hullGeo, hullMat));
 
-    // Turquoise center stripe
-    const stripe = new THREE.Mesh(
-      new THREE.BoxGeometry(0.14, 0.014, 2.42),
-      new THREE.MeshStandardMaterial({ color: 0x109ea8, roughness: 0.25 })
-    );
+    // Bold black ink center stringer stripe
+    const inkDarkMat = createInkMaterial({ tone: 0.08, contrast: 1.5, dotScale: 4.5, outline: 1.0, hatch: 0.90 });
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.014, 2.42), inkDarkMat);
     stripe.position.set(0, 0.062, -0.04);
     this.visualRoot.add(stripe);
 
-    // Charcoal EVA traction deck pad
-    const padMat = new THREE.MeshStandardMaterial({ color: 0x293038, roughness: 0.92 });
+    // Halftone-shaded charcoal EVA traction deck pad
+    const padMat = createInkMaterial({ tone: 0.24, contrast: 1.42, dotScale: 4.2, outline: 0.96, hatch: 0.85 });
     const pad = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.016, 1.54), padMat);
     pad.position.set(0, 0.068, 0.14);
     this.visualRoot.add(pad);
 
-    // Coral-orange nose chevron (two crisp angled bars)
-    const chevronMat = new THREE.MeshStandardMaterial({ color: 0xf26b38, roughness: 0.35 });
-    const barL = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.016, 0.28), chevronMat);
+    // Bold ink nose chevron so heading reads sharply in VR
+    const barL = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.016, 0.28), inkDarkMat);
     barL.position.set(-0.08, 0.072, -0.96);
     barL.rotation.y = -0.58;
-    const barR = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.016, 0.28), chevronMat);
+    const barR = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.016, 0.28), inkDarkMat);
     barR.position.set(0.08, 0.072, -0.96);
     barR.rotation.y = 0.58;
     this.visualRoot.add(barL, barR);
 
     // Center surf fin under tail
-    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.24, 0.26), padMat);
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.24, 0.26), inkDarkMat);
     fin.position.set(0, -0.14, 1.05);
     this.visualRoot.add(fin);
   }
@@ -421,9 +419,9 @@ export class SupBoard {
   }
 
   _buildWakeSpray() {
-    this._wakeCount = 18;
+    this._wakeCount = 22;
     const geo = new THREE.IcosahedronGeometry(0.11, 0);
-    const mat = new THREE.MeshBasicMaterial({ color: 0xf4fbff, transparent: true, opacity: 0.78 });
+    const mat = createInkMaterial({ tone: 0.98, contrast: 1.4, dotScale: 5.0, outline: 0.80, hatch: 0.0 });
     this._wakeMesh = new THREE.InstancedMesh(geo, mat, this._wakeCount);
     this._wakeMesh.frustumCulled = false;
     this._wakeData = [];

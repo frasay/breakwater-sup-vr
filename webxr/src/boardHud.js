@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 
-const MENU_ITEMS = 5;
+const MENU_ITEMS = 6;
 
 /**
- * Diegetic 3D board-nose telemetry HUD + floating toast + toggleable Surf & Comfort Menu.
+ * Diegetic 3D board-nose telemetry HUD + floating toast + toggleable Surf & Comfort Menu,
+ * styled in crisp high-contrast 16mm black-and-white ink-on-paper.
  */
 export class BoardHud {
   constructor(supBoard, settings) {
@@ -42,13 +43,13 @@ export class BoardHud {
 
   _buildToastPanel() {
     this._toastCanvas = document.createElement('canvas');
-    this._toastCanvas.width = 640;
+    this._toastCanvas.width = 680;
     this._toastCanvas.height = 96;
     this._toastCtx = this._toastCanvas.getContext('2d');
     this._toastTex = new THREE.CanvasTexture(this._toastCanvas);
 
     this._toastMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.15, 0.18),
+      new THREE.PlaneGeometry(1.22, 0.18),
       new THREE.MeshBasicMaterial({ map: this._toastTex, transparent: true, depthWrite: false })
     );
     this._toastMesh.position.set(0, 0.85, -0.35);
@@ -58,13 +59,13 @@ export class BoardHud {
 
   _buildMenuPanel() {
     this._menuCanvas = document.createElement('canvas');
-    this._menuCanvas.width = 640;
-    this._menuCanvas.height = 360;
+    this._menuCanvas.width = 660;
+    this._menuCanvas.height = 410;
     this._menuCtx = this._menuCanvas.getContext('2d');
     this._menuTex = new THREE.CanvasTexture(this._menuCanvas);
 
     this._menuMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.08, 0.60),
+      new THREE.PlaneGeometry(1.10, 0.68),
       new THREE.MeshBasicMaterial({ map: this._menuTex, transparent: true, depthWrite: false })
     );
     this._menuMesh.position.set(0, 1.05, -0.55);
@@ -73,18 +74,22 @@ export class BoardHud {
     this._redrawMenu();
   }
 
-  showToast(msg, duration = 2.4) {
+  showToast(msg, duration = 2.6) {
     const ctx = this._toastCtx;
-    ctx.clearRect(0, 0, 640, 96);
-    ctx.fillStyle = 'rgba(6, 22, 34, 0.78)';
+    ctx.clearRect(0, 0, 680, 96);
+    ctx.fillStyle = 'rgba(248, 248, 245, 0.94)';
+    ctx.strokeStyle = '#111111';
+    ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.roundRect(12, 12, 616, 72, 16);
+    ctx.roundRect(10, 10, 660, 76, 12);
     ctx.fill();
-    ctx.font = 'bold 30px sans-serif';
-    ctx.fillStyle = '#fde047';
+    ctx.stroke();
+
+    ctx.font = 'bold 28px monospace';
+    ctx.fillStyle = '#111111';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(msg, 320, 48);
+    ctx.fillText(msg, 340, 48);
     this._toastTex.needsUpdate = true;
 
     this._toastMesh.visible = true;
@@ -109,7 +114,8 @@ export class BoardHud {
       case 1: this.settings.toggleBreakDirection(); break;
       case 2: this.settings.cycleLeanSensitivity(); break;
       case 3: this.settings.cycleHorizonTilt(); break;
-      case 4: this.toggleMenu(); break;
+      case 4: this.settings.toggleGripMode(); break;
+      case 5: this.toggleMenu(); break;
     }
     this._redrawMenu();
   }
@@ -117,51 +123,53 @@ export class BoardHud {
   _redrawMenu() {
     if (!this._menuCtx || !this.settings) return;
     const ctx = this._menuCtx;
-    ctx.clearRect(0, 0, 640, 360);
-    ctx.fillStyle = 'rgba(6, 22, 34, 0.90)';
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
-    ctx.lineWidth = 3;
+    ctx.clearRect(0, 0, 660, 410);
+    ctx.fillStyle = 'rgba(248, 248, 245, 0.95)';
+    ctx.strokeStyle = '#111111';
+    ctx.lineWidth = 5;
     ctx.beginPath();
-    ctx.roundRect(8, 8, 624, 344, 18);
+    ctx.roundRect(8, 8, 644, 394, 14);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = '#38bdf8';
-    ctx.font = 'bold 26px sans-serif';
+    ctx.fillStyle = '#111111';
+    ctx.font = 'bold 26px monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('BREAKWATER SUP SETTINGS', 320, 46);
+    ctx.fillText('BREAKWATER SUP — SETTINGS', 330, 48);
 
     const breakStr = this.settings.breakDirection > 0 ? 'Right-Hander' : 'Left-Hander';
     const leanStr = this.settings.leanSensitivity < 0.05 ? 'Off (Paddle Only)' : `${Math.round(this.settings.leanSensitivity * 100)}%`;
     const tiltStr = this.settings.horizonTiltFactor < 0.05 ? 'Locked 0% (Comfort)' : `${Math.round(this.settings.horizonTiltFactor * 100)}%`;
+    const gripStr = this.settings.gripMode === 'triggers' ? 'Top Trigger + Mid Grip' : 'Auto-Hold';
 
     const rows = [
-      `Wave Size:  ${this.settings.getWavePresetName()}`,
+      `Wave Size:    ${this.settings.getWavePresetName()}`,
       `Point Break:  ${breakStr}`,
-      `Headset Lean:  ${leanStr}`,
-      `Horizon Tilt:  ${tiltStr}`,
+      `Headset Lean: ${leanStr}`,
+      `Horizon Tilt: ${tiltStr}`,
+      `Paddle Grip:  ${gripStr}`,
       'Close Menu',
     ];
 
     ctx.textAlign = 'left';
-    ctx.font = 'bold 23px sans-serif';
+    ctx.font = 'bold 22px monospace';
     rows.forEach((row, idx) => {
       const y = 104 + idx * 44;
       if (idx === this.selectedIndex) {
-        ctx.fillStyle = 'rgba(14, 165, 233, 0.30)';
-        ctx.fillRect(36, y - 26, 568, 36);
-        ctx.fillStyle = '#fde047';
-        ctx.fillText(`> ${row}`, 52, y);
+        ctx.fillStyle = '#111111';
+        ctx.fillRect(34, y - 26, 592, 36);
+        ctx.fillStyle = '#fafafa';
+        ctx.fillText(`> ${row}`, 48, y);
       } else {
-        ctx.fillStyle = '#e0f2fe';
-        ctx.fillText(`  ${row}`, 52, y);
+        ctx.fillStyle = '#18181b';
+        ctx.fillText(`  ${row}`, 48, y);
       }
     });
 
     ctx.textAlign = 'center';
-    ctx.font = '18px sans-serif';
-    ctx.fillStyle = '#94a3b8';
-    ctx.fillText('Stick: Select  |  A/X: Change  |  Keys 1-4 on Desktop', 320, 330);
+    ctx.font = '17px monospace';
+    ctx.fillStyle = '#3f3f46';
+    ctx.fillText('Stick: Select | A/X: Change | Keys 1-5 on Desktop', 330, 380);
     this._menuTex.needsUpdate = true;
   }
 
@@ -170,11 +178,11 @@ export class BoardHud {
     const ctx = this._hudCtx;
     ctx.clearRect(0, 0, 512, 176);
 
-    ctx.fillStyle = 'rgba(6, 24, 38, 0.78)';
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
-    ctx.lineWidth = 3;
+    ctx.fillStyle = 'rgba(248, 248, 245, 0.90)';
+    ctx.strokeStyle = '#111111';
+    ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.roundRect(6, 6, 500, 164, 16);
+    ctx.roundRect(6, 6, 500, 164, 12);
     ctx.fill();
     ctx.stroke();
 
@@ -184,21 +192,21 @@ export class BoardHud {
     else if (this.supBoard.leanLateral < -0.2) leanArrow = '<<|  ';
 
     ctx.textAlign = 'center';
-    ctx.font = 'bold 28px monospace';
-    ctx.fillStyle = this.settings.rideState === 'RIDING' ? '#4ade80' : '#f0f9ff';
-    ctx.fillText(`${this.settings.rideState}   ${kmh} km/h   [${leanArrow}]`, 256, 54);
+    ctx.font = 'bold 27px monospace';
+    ctx.fillStyle = '#111111';
+    ctx.fillText(`${this.settings.rideState}  ${kmh} km/h  [${leanArrow}]`, 256, 50);
 
-    ctx.font = '22px monospace';
-    ctx.fillStyle = '#bae6fd';
+    ctx.font = '21px monospace';
+    ctx.fillStyle = '#27272a';
     ctx.fillText(
-      `Next Set: ${this.settings.nextWaveEta.toFixed(1)}s   Ride: ${this.settings.currentRideTime.toFixed(1)}s (Best ${this.settings.bestRideTime.toFixed(1)}s)`,
+      `Set: ${this.settings.nextWaveEta.toFixed(1)}s  Ride: ${this.settings.currentRideTime.toFixed(1)}s (Best ${this.settings.bestRideTime.toFixed(1)}s)`,
       256,
-      102
+      98
     );
 
-    ctx.font = '18px sans-serif';
-    ctx.fillStyle = '#94a3b8';
-    ctx.fillText('A/X: Lineup   B/Y: Calibrate   L-Stick: Settings', 256, 144);
+    ctx.font = '16px monospace';
+    ctx.fillStyle = '#3f3f46';
+    ctx.fillText('Top Trig: T-Grip | Mid Trig: Shaft | A/X: Lineup', 256, 142);
     this._hudTex.needsUpdate = true;
   }
 

@@ -15,6 +15,8 @@ export class GameSettings {
     // 0.0 = Horizon-locked (highest VR comfort)
     this.horizonTiltFactor = 0.0;
     this.hapticsEnabled = true;
+    // 'triggers' = Top hand Index Trigger + Lower hand Middle Grip; 'auto' = Always held
+    this.gripMode = 'triggers';
 
     // Live session telemetry
     this.rideState = 'LINEUP';
@@ -70,6 +72,11 @@ export class GameSettings {
     if (this.horizonTiltFactor < 0.05) this.horizonTiltFactor = 0.15;
     else if (this.horizonTiltFactor < 0.25) this.horizonTiltFactor = 0.30;
     else this.horizonTiltFactor = 0.0;
+    this._emitChange();
+  }
+
+  toggleGripMode() {
+    this.gripMode = this.gripMode === 'triggers' ? 'auto' : 'triggers';
     this._emitChange();
   }
 

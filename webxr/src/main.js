@@ -8,17 +8,18 @@ import { SupPaddle } from './supPaddle.js';
 import { XRSupRig } from './xrRig.js';
 import { BoardHud } from './boardHud.js';
 import { CoastalAudio } from './coastalAudio.js';
+import { inkSharedUniforms } from './inkMaterial.js';
 
 const settings = new GameSettings();
 const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xf4f4ef);
 
 const camera = new THREE.PerspectiveCamera(76, window.innerWidth / window.innerHeight, 0.05, 450);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMapping = THREE.NoToneMapping;
 renderer.xr.enabled = true;
 renderer.xr.setReferenceSpaceType('local-floor');
 document.body.appendChild(renderer.domElement);
@@ -42,13 +43,13 @@ scene.add(supPaddle.group);
 scene.add(supPaddle.splashGroup);
 
 // Wire feedback hooks
-supBoard.onWaveCaught = () => boardHud.showToast('WAVE CAUGHT! CARVE RIGHT ->');
+supBoard.onWaveCaught = () => boardHud.showToast('WAVE CAUGHT — CARVE RIGHT ->');
 supBoard.onWipedOut = () => boardHud.showToast('WIPEOUT — RECOVERING...');
 supBoard.onReset = () => boardHud.showToast('BACK IN LINEUP', 1.8);
 xrRig.onStanceCalibrated = () => boardHud.showToast('STANCE CALIBRATED', 1.8);
 supPaddle.onBladeWaterEntered = (intensity) => coastalAudio.triggerSplash(intensity);
 
-boardHud.showToast('RIGHT-HAND POINT BREAK — PADDLE TO CATCH!', 3.2);
+boardHud.showToast('TOP TRIGGER = T-GRIP  |  MID TRIGGER = SHAFT', 4.5);
 
 // --- Landing Overlay & WebXR Session Management ---
 const overlay = document.getElementById('overlay');
@@ -90,6 +91,7 @@ async function startVRSession() {
     await renderer.xr.setSession(session);
     overlay.classList.add('hidden');
     floatingBar.classList.remove('visible');
+    boardHud.showToast('TOP TRIGGER = T-GRIP  |  MID TRIGGER = SHAFT', 4.5);
     session.addEventListener('end', () => {
       overlay.classList.remove('hidden');
     });
@@ -116,21 +118,32 @@ window.addEventListener('resize', () => {
 
 checkWebXR();
 
-// --- Main XR-Synced Animation Loop ---
+// --- Fixed-Timestep Physics Loop (72Hz) for Silky-Smooth Wave & Paddle Controls ---
+const FIXED_DT = 1.0 / 72.0;
+let accumulator = 0.0;
 let prevTimeMs = performance.now();
+
 renderer.setAnimationLoop((nowMs) => {
-  const delta = Math.min((nowMs - prevTimeMs) / 1000, 0.05);
+  const frameDt = Math.min((nowMs - prevTimeMs) / 1000, 0.05);
   prevTimeMs = nowMs;
 
-  if (delta > 0.0) {
-    waveField.step(delta);
-    supPaddle.step(delta);
-    supBoard.step(delta);
-    xrRig.step(delta);
-    coastalEnv.update();
-    oceanMesh.update(delta, supBoard.position);
-    boardHud.update(delta);
-    coastalAudio.update(delta, supBoard.velocity.length(), supBoard.isRidingWave);
+  if (frameDt > 0.0) {
+    accumulator += frameDt;
+    let steps = 0;
+    while (accumulator >= FIXED_DT && steps < 4) {
+      waveField.step(FIXED_DT);
+      supPaddle.step(FIXED_DT);
+      supBoard.step(FIXED_DT);
+      xrRig.step(FIXED_DT);
+      accumulator -= FIXED_DT;
+      steps++;
+    }
+
+    inkSharedUniforms.u_time.value = waveField.simTime;
+    coastalEnv.update(waveField.simTime);
+    oceanMesh.update(frameDt, supBoard.position);
+    boardHud.update(frameDt);
+    coastalAudio.update(frameDt, supBoard.velocity.length(), supBoard.isRidingWave);
   }
 
   renderer.render(scene, camera);

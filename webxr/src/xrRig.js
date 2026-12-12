@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createInkMaterial } from './inkMaterial.js';
 
 function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
@@ -18,8 +19,8 @@ function applyDeadzoneNorm(val, deadzone, maxVal) {
  * Horizon-locked WebXR local-floor rig for Meta Quest 2 Browser:
  * - Tracks board XZ, elevation, and yaw while keeping horizon level by default
  * - Calibrates neutral standing head pose and maps lateral/fore-aft lean to rail carving & trim
- * - Polls Quest 2 Touch controllers (grip poses, A/B/X/Y buttons, thumbsticks, haptics)
- * - Provides smooth keyboard + right-drag desktop fallback when outside VR
+ * - Exposes Quest 2 Touch controller poses + Top Trigger (index) & Middle Trigger (grip) states
+ * - Monochrome 16mm ink-styled hand gloves with visual squeeze feedback
  */
 export class XRSupRig {
   constructor(renderer, camera, supBoard, boardHud, settings) {
@@ -36,7 +37,6 @@ export class XRSupRig {
     this.originGroup = new THREE.Group();
     this.originGroup.add(camera);
 
-    // Desktop camera height (overridden by XR head pose when presenting)
     this.camera.position.set(0, 1.66, 0.16);
     this._desktopYawOffset = 0.0;
     this._desktopPitch = -0.15;
@@ -49,6 +49,8 @@ export class XRSupRig {
 
     this._leftCtrl = null;
     this._rightCtrl = null;
+    this._leftGlove = null;
+    this._rightGlove = null;
     this._leftSource = null;
     this._rightSource = null;
     this._prevButtons = { a: false, b: false, menu: false };
@@ -62,8 +64,8 @@ export class XRSupRig {
   }
 
   _setupXRControllers() {
-    const gloveGeo = new THREE.SphereGeometry(0.048, 10, 8);
-    const gloveMat = new THREE.MeshStandardMaterial({ color: 0x2e8fb8, roughness: 0.55 });
+    const gloveGeo = new THREE.IcosahedronGeometry(0.046, 1);
+    const gloveMat = createInkMaterial({ tone: 0.88, contrast: 1.35, dotScale: 4.5, outline: 1.0, hatch: 0.5 });
 
     for (let i = 0; i < 2; i++) {
       const grip = this.renderer.xr.getControllerGrip(i);
@@ -76,9 +78,11 @@ export class XRSupRig {
         const src = e.data;
         if (src.handedness === 'left') {
           this._leftCtrl = grip;
+          this._leftGlove = glove;
           this._leftSource = src;
         } else if (src.handedness === 'right') {
           this._rightCtrl = grip;
+          this._rightGlove = glove;
           this._rightSource = src;
         }
       });
@@ -86,9 +90,11 @@ export class XRSupRig {
         const src = e.data;
         if (src && src.handedness === 'left') {
           this._leftCtrl = null;
+          this._leftGlove = null;
           this._leftSource = null;
         } else if (src && src.handedness === 'right') {
           this._rightCtrl = null;
+          this._rightGlove = null;
           this._rightSource = null;
         }
       });
@@ -118,6 +124,7 @@ export class XRSupRig {
         else if (e.code === 'Digit2') this.settings.toggleBreakDirection();
         else if (e.code === 'Digit3') this.settings.cycleLeanSensitivity();
         else if (e.code === 'Digit4') this.settings.cycleHorizonTilt();
+        else if (e.code === 'Digit5') this.settings.toggleGripMode();
       }
     });
     window.addEventListener('keyup', (e) => {
@@ -137,6 +144,12 @@ export class XRSupRig {
     });
   }
 
+  static _btnPressed(gp, idx) {
+    if (!gp || !gp.buttons || gp.buttons.length <= idx) return false;
+    const b = gp.buttons[idx];
+    return Boolean(b && (b.pressed || b.value > 0.35));
+  }
+
   getTrackedHandsWorld() {
     if (!this.renderer.xr.isPresenting || !this._leftCtrl || !this._rightCtrl) {
       return null;
@@ -146,19 +159,42 @@ export class XRSupRig {
     this._leftCtrl.getWorldPosition(leftPos);
     this._rightCtrl.getWorldPosition(rightPos);
 
-    // Guard against uninitialized zero-poses during very first XR frame
-    if (leftPos.distanceToSquared(rightPos) < 0.001) return null;
+    if (leftPos.distanceToSquared(rightPos) < 0.0004) return null;
 
     const lQuat = new THREE.Quaternion();
     const rQuat = new THREE.Quaternion();
     this._leftCtrl.getWorldQuaternion(lQuat);
     this._rightCtrl.getWorldQuaternion(rQuat);
 
+    const lGp = this._leftSource && this._leftSource.gamepad;
+    const rGp = this._rightSource && this._rightSource.gamepad;
+
+    // Quest 2 WebXR standard mapping:
+    // buttons[0] = Top Trigger (index finger), buttons[1] = Middle Trigger (grip squeeze)
+    const leftTopTrigger = XRSupRig._btnPressed(lGp, 0);
+    const leftMidTrigger = XRSupRig._btnPressed(lGp, 1);
+    const rightTopTrigger = XRSupRig._btnPressed(rGp, 0);
+    const rightMidTrigger = XRSupRig._btnPressed(rGp, 1);
+
+    // Subtle visual squeeze feedback on monochrome gloves
+    if (this._leftGlove) {
+      this._leftGlove.scale.setScalar(leftTopTrigger || leftMidTrigger ? 0.84 : 1.0);
+    }
+    if (this._rightGlove) {
+      this._rightGlove.scale.setScalar(rightTopTrigger || rightMidTrigger ? 0.84 : 1.0);
+    }
+
     return {
       leftPos,
       rightPos,
       leftForward: new THREE.Vector3(0, 0, -1).applyQuaternion(lQuat),
       rightForward: new THREE.Vector3(0, 0, -1).applyQuaternion(rQuat),
+      leftDown: new THREE.Vector3(0, -1, 0).applyQuaternion(lQuat),
+      rightDown: new THREE.Vector3(0, -1, 0).applyQuaternion(rQuat),
+      leftTopTrigger,
+      leftMidTrigger,
+      rightTopTrigger,
+      rightMidTrigger,
     };
   }
 
@@ -174,7 +210,6 @@ export class XRSupRig {
   calibrateStance() {
     if (this.renderer.xr.isPresenting) {
       const xrCam = this.renderer.xr.getCamera(this.camera);
-      // Camera local position inside originGroup
       const invOrigin = this.originGroup.matrixWorld.clone().invert();
       const headWorld = new THREE.Vector3();
       xrCam.getWorldPosition(headWorld);
@@ -230,16 +265,14 @@ export class XRSupRig {
     const headLocal = headWorld.applyMatrix4(invOrigin);
 
     const rawDx = headLocal.x - this._neutralHeadLocal.x;
-    const rawDz = -(headLocal.z - this._neutralHeadLocal.z); // + = leaning forward toward nose
+    const rawDz = -(headLocal.z - this._neutralHeadLocal.z);
 
     const lat = applyDeadzoneNorm(rawDx, this.leanDeadzoneM, this.leanMaxLateralM);
     const fore = applyDeadzoneNorm(rawDz, this.leanDeadzoneM, this.leanMaxForeAftM);
 
-    this.supBoard.leanLateral = lerp(this.supBoard.leanLateral, lat, clamp(delta * 12.0, 0, 1));
-    this.supBoard.leanForeAft = lerp(this.supBoard.leanForeAft, fore, clamp(delta * 10.0, 0, 1));
+    this.supBoard.leanLateral = lerp(this.supBoard.leanLateral, lat, clamp(delta * 10.0, 0, 1));
+    this.supBoard.leanForeAft = lerp(this.supBoard.leanForeAft, fore, clamp(delta * 9.0, 0, 1));
 
-    // Poll Quest 2 Touch controller standard WebXR gamepad mapping:
-    // buttons[4] = A/X, buttons[5] = B/Y, buttons[3] = thumbstick press, axes[2..3] = thumbstick XY
     const lGp = this._leftSource && this._leftSource.gamepad;
     const rGp = this._rightSource && this._rightSource.gamepad;
 

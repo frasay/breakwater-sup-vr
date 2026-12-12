@@ -17,6 +17,10 @@ build/
 *.jks
 godot/android/
 
+# WebXR build outputs
+webxr/node_modules/
+webxr/dist/
+
 # OS & editor files
 .DS_Store
 Thumbs.db

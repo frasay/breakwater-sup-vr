@@ -1,6 +1,9 @@
 # Breakwater SUP VR
 
-A standalone VR stand-up paddleboarding (SUP) surf game for **Meta Quest 2** (sideloadable OpenXR Android `.apk`), built with **Godot 4.6** in a crisp stylized coastal aesthetic.
+A VR stand-up paddleboarding (SUP) surf game for **Meta Quest 2** in a crisp stylized coastal aesthetic — playable **instantly in Meta Quest Browser via WebXR** (no sideloading or Developer Mode required) or as a native sideloadable **Godot 4.6 OpenXR `.apk`**.
+
+### Play Instantly in Meta Quest 2 Browser (WebXR)
+Open **[https://frasay.github.io/breakwater-sup-vr/](https://frasay.github.io/breakwater-sup-vr/)** in the built-in **Meta Quest Browser** on your Quest 2 and tap **Enter VR**! *(Also works in 2D Desktop Preview in any regular browser.)*
 
 Catch clean right-hander waves peeling off the tip of a rocky breakwater, steer and carve down the wave face by putting your two-handed SUP paddle into the water, and shift your weight with natural headset lean.
 

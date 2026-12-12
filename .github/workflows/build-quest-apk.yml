@@ -7,6 +7,9 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-quest2-apk:
     runs-on: ubuntu-latest
@@ -23,13 +26,13 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android SDK 36 & Build-Tools
+      - name: Configure Preinstalled Android SDK (API 36 & Build-Tools)
         run: |
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platforms;android-36" "platforms;android-34" "build-tools;35.0.0"
+          SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="$(find "${SDK_DIR}/cmdline-tools" -name sdkmanager -type f | sort -V | tail -n 1)"
+          echo "Using sdkmanager: ${SDKMANAGER}"
+          yes | "${SDKMANAGER}" --licenses >/dev/null || true
+          "${SDKMANAGER}" "platforms;android-36" "platforms;android-34" "build-tools;35.0.0"
 
       - name: Download Godot 4.6.3 & Android Export Templates
         run: |
@@ -61,3 +64,17 @@ jobs:
           name: breakwater-sup-vr-quest2-apk
           path: build/breakwater-sup-vr-quest2.apk
           retention-days: 30
+
+      - name: Publish Latest Quest 2 APK to GitHub Releases
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view latest-quest2 >/dev/null 2>&1; then
+            gh release upload latest-quest2 build/breakwater-sup-vr-quest2.apk --clobber
+          else
+            gh release create latest-quest2 build/breakwater-sup-vr-quest2.apk \
+              --prerelease \
+              --title "Latest Meta Quest 2 Build (Part 1)" \
+              --notes "Automatically built Meta Quest 2 OpenXR sideloadable APK from \`main\`. Install with SideQuest, Meta Quest Developer Hub, or \`adb install -r breakwater-sup-vr-quest2.apk\`."
+          fi

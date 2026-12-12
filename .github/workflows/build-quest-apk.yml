@@ -46,8 +46,12 @@ jobs:
           mv "${HOME}/.local/share/godot/export_templates/templates/"* "${HOME}/.local/share/godot/export_templates/4.6.3.stable/"
           rmdir "${HOME}/.local/share/godot/export_templates/templates"
 
-      - name: Run Part 1 Headless Physics Verification
+      - name: Import Godot Project & Run Part 1 Headless Physics Verification
         run: |
+          "${HOME}/.local/godot/Godot_v${GODOT_VERSION}_linux.x86_64" \
+            --headless --xr-mode off \
+            --path "${GITHUB_WORKSPACE}/godot" \
+            --import --quit
           timeout 30 "${HOME}/.local/godot/Godot_v${GODOT_VERSION}_linux.x86_64" \
             --headless --xr-mode off \
             --path "${GITHUB_WORKSPACE}/godot" \
